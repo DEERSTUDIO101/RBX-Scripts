@@ -9494,11 +9494,8 @@ local function applyMinihomeInfoTransparency()
 			function initelement:Rate(RateData)
 				local data = {
 					Title = (RateData and RateData.Title) or "Rating";
-					WebHook = (RateData and RateData.WebHook) or "";
 					Default = (RateData and tonumber(RateData.Default)) or 0;
 					Decimals = (RateData and tonumber(RateData.Decimals)) or 1;
-					AllowWebhookOption = (RateData and RateData.AllowWebhookOption) ~= false;
-					SendWebhookDefault = (RateData and RateData.SendWebhookDefault) == true;
 				}
 
 				local function clampRating(value)
@@ -9518,46 +9515,6 @@ local function applyMinihomeInfoTransparency()
 					local normalized = text:gsub(",", "."):gsub("%s+", "")
 					return clampRating(normalized)
 				end
-
-				local function getRequestFunction()
-					if type(request) == "function" then
-						return request
-					end
-					if type(http_request) == "function" then
-						return http_request
-					end
-					if type(httprequest) == "function" then
-						return httprequest
-					end
-					if type(syn) == "table" and type(syn.request) == "function" then
-						return syn.request
-					end
-					if type(http) == "table" and type(http.request) == "function" then
-						return http.request
-					end
-					if type(https) == "Instance" and type(https.RequestAsync) == "function" then
-						return function(args)
-							return https:RequestAsync({
-								Url = args.Url or args.url,
-								Method = args.Method or args.method or "POST",
-								Headers = args.Headers or args.headers or {},
-								Body = args.Body or args.body or "",
-							})
-						end
-					end
-					if type(__sydeEnv) == "table" then
-						if type(__sydeEnv.request) == "function" then
-							return __sydeEnv.request
-							end
-							if type(__sydeEnv.http_request) == "function" then
-								return __sydeEnv.http_request
-							end
-							if type(__sydeEnv.httprequest) == "function" then
-								return __sydeEnv.httprequest
-							end
-						end
-						return nil
-					end
 
 				local function formatRating(value)
 					return string.format("%." .. tostring(math.max(0, math.floor(data.Decimals))) .. "f", value)
@@ -9635,48 +9592,16 @@ local function applyMinihomeInfoTransparency()
 				submitButton.Font = Enum.Font.GothamSemibold
 				submitButton.TextSize = 13
 				submitButton.Text = "Submit Rating"
-				submitButton.Size = UDim2.new(0, 128, 0, 26)
-				submitButton.Position = UDim2.new(1, -128, 0, 0)
+				submitButton.Size = UDim2.new(1, 0, 0, 26)
+				submitButton.Position = UDim2.new(0, 0, 0, 0)
 				submitButton.Parent = optionsRow
 
 				local submitCorner = Instance.new("UICorner")
 				submitCorner.CornerRadius = UDim.new(0, 10)
 				submitCorner.Parent = submitButton
 
-				local webhookToggle = Instance.new("TextButton")
-				webhookToggle.Name = "WebhookToggle"
-				webhookToggle.AutoButtonColor = false
-				webhookToggle.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-				webhookToggle.TextColor3 = Color3.fromRGB(220, 220, 220)
-				webhookToggle.Font = Enum.Font.Gotham
-				webhookToggle.TextSize = 12
-				webhookToggle.TextXAlignment = Enum.TextXAlignment.Left
-				webhookToggle.Size = UDim2.new(1, -136, 0, 26)
-				webhookToggle.Position = UDim2.new(0, 0, 0, 0)
-				webhookToggle.Parent = optionsRow
-
-				local webhookCorner = Instance.new("UICorner")
-				webhookCorner.CornerRadius = UDim.new(0, 10)
-				webhookCorner.Parent = webhookToggle
-
-				local starNodes = {}
+				local starNodes = {}local starNodes = {}
 				local currentRating = clampRating(data.Default) or 0
-				local sendToWebhook = data.SendWebhookDefault and data.WebHook ~= ""
-				local webhookAvailable = data.AllowWebhookOption and data.WebHook ~= ""
-
-				local function updateWebhookToggleVisual()
-					if not webhookAvailable then
-						webhookToggle.Text = "Webhook: unavailable"
-						webhookToggle.TextColor3 = Color3.fromRGB(145, 145, 145)
-						webhookToggle.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
-						return
-					end
-
-					webhookToggle.Text = sendToWebhook and "Webhook: ON" or "Webhook: OFF"
-					webhookToggle.TextColor3 = sendToWebhook and Color3.fromRGB(210, 245, 210) or Color3.fromRGB(225, 225, 225)
-					webhookToggle.BackgroundColor3 = sendToWebhook and Color3.fromRGB(26, 50, 28) or Color3.fromRGB(20, 20, 20)
-				end
-
 				local function setStarFill(index, fraction)
 					local node = starNodes[index]
 					if not node then
@@ -9771,66 +9696,6 @@ local function applyMinihomeInfoTransparency()
 					setRating(parsed, true)
 				end)
 
-				webhookToggle.MouseButton1Click:Connect(function()
-					if not webhookAvailable then
-						return
-					end
-					sendToWebhook = not sendToWebhook
-					updateWebhookToggleVisual()
-				end)
-
-				local function sendRatingToWebhook(ratingValue)
-					if not webhookAvailable or not sendToWebhook then
-						return false, "webhook disabled"
-					end
-
-					local req = getRequestFunction()
-					if not req then
-						return false, "request function unavailable"
-					end
-
-					local payload = {
-						username = "Syde Ratings",
-						content = string.format("Rating submitted for **%s**: `%s/5`", tostring(data.Title), formatRating(ratingValue)),
-					}
-
-					local okEncode, body = pcall(function()
-						return https:JSONEncode(payload)
-					end)
-					if not okEncode then
-						return false, "json encode failed"
-					end
-
-					local okRequest, response = pcall(function()
-						local requestArgs = {
-							Url = data.WebHook,
-							url = data.WebHook,
-							Method = "POST",
-							method = "POST",
-							Headers = {
-								["Content-Type"] = "application/json"
-							},
-							headers = {
-								["Content-Type"] = "application/json"
-							},
-							Body = body,
-							body = body,
-						}
-						return req(requestArgs)
-					end)
-
-					if not okRequest then
-						return false, tostring(response)
-					end
-
-					local statusCode = tonumber(response and (response.StatusCode or response.Status))
-					if statusCode and statusCode >= 200 and statusCode < 300 then
-						return true
-					end
-
-					return false, "status " .. tostring(statusCode or "unknown")
-				end
-
 				submitButton.MouseButton1Click:Connect(function()
 					local parsed = parseRatingText(inputBox.Text)
 					if parsed then
@@ -9846,30 +9711,14 @@ local function applyMinihomeInfoTransparency()
 						return
 					end
 
-					local sent = false
-					local sendErr = nil
-					if webhookAvailable and sendToWebhook then
-						local ok, err = sendRatingToWebhook(currentRating)
-						sent = ok
-						sendErr = err
-					elseif webhookAvailable and not sendToWebhook then
-						sendErr = "webhook toggle is OFF"
-					end
-
-					local msg = "Saved: " .. formatRating(currentRating) .. "/5"
-					if webhookAvailable and sendToWebhook then
-						msg = sent and (msg .. " | Webhook sent") or (msg .. " | Webhook failed (" .. tostring(sendErr) .. ")")
-					end
-
 					syde:Notify({
 						Title = "Rating Submitted",
-						Content = msg,
+						Content = "Your rating: " .. formatRating(currentRating) .. "/5",
 						Duration = 4
 					})
 				end)
 
 				setRating(currentRating, true)
-				updateWebhookToggleVisual()
 				return container
 			end
 
